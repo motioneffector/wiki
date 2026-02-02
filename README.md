@@ -6,7 +6,6 @@ A TypeScript library for creating interconnected knowledge bases with bidirectio
 [![license](https://img.shields.io/npm/l/@motioneffector/wiki.svg)](https://github.com/motioneffector/wiki/blob/main/LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue.svg)](https://www.typescriptlang.org/)
 
-**[Try the interactive demo →](https://motioneffector.github.io/wiki/)**
 
 ## Features
 
