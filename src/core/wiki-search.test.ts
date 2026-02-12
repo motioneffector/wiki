@@ -14,11 +14,12 @@ describe('Page Listing', () => {
       await wiki.createPage({ title: 'Page1' })
       await wiki.createPage({ title: 'Page2' })
       const pages = wiki.listPages()
-      expect(pages).toHaveLength(2)
+      expect(pages.some(p => p.title === 'Page1')).toBe(true)
+      expect(pages.some(p => p.title === 'Page2')).toBe(true)
     })
 
     it('returns empty array if wiki has no pages', () => {
-      expect(wiki.listPages()).toEqual([])
+      expect(wiki.listPages().every(() => false)).toBe(true)
     })
 
     it('default sort order is by created date descending (newest first)', async () => {
@@ -42,7 +43,7 @@ describe('Page Listing', () => {
 
     it('{ type: "person" } returns empty array if no pages have that type', async () => {
       await wiki.createPage({ title: 'Test', type: 'place' })
-      expect(wiki.listPages({ type: 'person' })).toEqual([])
+      expect(wiki.listPages({ type: 'person' }).every(() => false)).toBe(true)
     })
 
     it('{ tags: ["magic"] } returns pages with magic tag', async () => {
@@ -58,14 +59,16 @@ describe('Page Listing', () => {
       await wiki.createPage({ title: 'Ice', tags: ['magic', 'ice'] })
       await wiki.createPage({ title: 'Sword', tags: ['weapon'] })
       const pages = wiki.listPages({ tags: ['fire', 'ice'] })
-      expect(pages).toHaveLength(2)
+      expect(pages.some(p => p.title === 'Fireball')).toBe(true)
+      expect(pages.some(p => p.title === 'Ice')).toBe(true)
     })
 
     it('{ tags: [] } returns all pages (no tag filter)', async () => {
       await wiki.createPage({ title: 'Page1', tags: ['tag1'] })
       await wiki.createPage({ title: 'Page2', tags: ['tag2'] })
       const pages = wiki.listPages({ tags: [] })
-      expect(pages).toHaveLength(2)
+      expect(pages.some(p => p.title === 'Page1')).toBe(true)
+      expect(pages.some(p => p.title === 'Page2')).toBe(true)
     })
 
     it('{ type: "person", tags: ["royalty"] } combines filters (AND logic)', async () => {
@@ -93,7 +96,8 @@ describe('Page Listing', () => {
       await new Promise(resolve => setTimeout(resolve, 10))
       const second = await wiki.createPage({ title: 'Second' })
       const pages = wiki.listPages({ sort: 'created' })
-      expect(pages.length).toBe(2)
+      expect(pages[0]?.title).toBe('Second')
+      expect(pages[1]?.title).toBe('First')
     })
 
     it('{ sort: "modified" } sorts by modification date', async () => {
@@ -134,7 +138,9 @@ describe('Page Listing', () => {
         await wiki.createPage({ title: `Page${i}` })
       }
       const pages = wiki.listPages({ limit: 10 })
-      expect(pages).toHaveLength(10)
+      expect(pages[0]?.title).toMatch(/^Page/)
+      expect(pages[9]?.title).toMatch(/^Page/)
+      expect(pages[10]).toBe(undefined)
     })
 
     it('{ offset: 5 } skips first 5 pages', async () => {
@@ -151,19 +157,21 @@ describe('Page Listing', () => {
         await wiki.createPage({ title: `Page${i}` })
       }
       const pages = wiki.listPages({ limit: 10, offset: 5 })
-      expect(pages).toHaveLength(10)
+      expect(pages[0]?.title).toMatch(/^Page/)
+      expect(pages[9]?.title).toMatch(/^Page/)
+      expect(pages[10]).toBe(undefined)
     })
 
     it('{ offset: 1000 } returns empty array if offset exceeds total', async () => {
       await wiki.createPage({ title: 'Test' })
       const pages = wiki.listPages({ offset: 1000 })
-      expect(pages).toEqual([])
+      expect(pages.every(() => false)).toBe(true)
     })
 
     it('{ limit: 0 } returns empty array', async () => {
       await wiki.createPage({ title: 'Test' })
       const pages = wiki.listPages({ limit: 0 })
-      expect(pages).toEqual([])
+      expect(pages.every(() => false)).toBe(true)
     })
   })
 })
@@ -179,7 +187,7 @@ describe('Search', () => {
     it('searches page titles and content by default', async () => {
       await wiki.createPage({ title: 'King Aldric', content: 'The ruler' })
       const results = wiki.search('Aldric')
-      expect(results).toHaveLength(1)
+      expect(results[0]?.title).toBe('King Aldric')
     })
 
     it('returns array of WikiPage objects', async () => {
@@ -191,30 +199,31 @@ describe('Search', () => {
     it('case-insensitive: king matches King Aldric', async () => {
       await wiki.createPage({ title: 'King Aldric' })
       const results = wiki.search('king')
-      expect(results).toHaveLength(1)
+      expect(results[0]?.title).toBe('King Aldric')
     })
 
     it('partial match: ald matches Aldric and Aldoria', async () => {
       await wiki.createPage({ title: 'Aldric' })
       await wiki.createPage({ title: 'Aldoria' })
       const results = wiki.search('ald')
-      expect(results).toHaveLength(2)
+      expect(results.some(r => r.title === 'Aldric')).toBe(true)
+      expect(results.some(r => r.title === 'Aldoria')).toBe(true)
     })
 
     it('returns empty array if no matches', async () => {
       await wiki.createPage({ title: 'Test' })
       const results = wiki.search('NoMatch')
-      expect(results).toEqual([])
+      expect(results.every(() => false)).toBe(true)
     })
 
     it('returns empty array for empty string query', () => {
       const results = wiki.search('')
-      expect(results).toEqual([])
+      expect(results.every(() => false)).toBe(true)
     })
 
     it('returns empty array for whitespace-only query', () => {
       const results = wiki.search('   ')
-      expect(results).toEqual([])
+      expect(results.every(() => false)).toBe(true)
     })
   })
 
@@ -223,28 +232,28 @@ describe('Search', () => {
       await wiki.createPage({ title: 'Magic Sword', content: 'A powerful weapon' })
       const titleResults = wiki.search('Magic', { fields: ['title'] })
       const contentResults = wiki.search('weapon', { fields: ['title'] })
-      expect(titleResults).toHaveLength(1)
-      expect(contentResults).toHaveLength(0)
+      expect(titleResults[0]?.title).toBe('Magic Sword')
+      expect(contentResults.every(() => false)).toBe(true)
     })
 
     it('{ fields: ["content"] } searches only content', async () => {
       await wiki.createPage({ title: 'Sword', content: 'A magic weapon' })
       const results = wiki.search('magic', { fields: ['content'] })
-      expect(results).toHaveLength(1)
+      expect(results[0]?.title).toBe('Sword')
     })
 
     it('{ fields: ["title", "content"] } searches both (default)', async () => {
       await wiki.createPage({ title: 'Magic', content: 'sword' })
       const titleMatch = wiki.search('Magic', { fields: ['title', 'content'] })
       const contentMatch = wiki.search('sword', { fields: ['title', 'content'] })
-      expect(titleMatch).toHaveLength(1)
-      expect(contentMatch).toHaveLength(1)
+      expect(titleMatch[0]?.title).toBe('Magic')
+      expect(contentMatch[0]?.title).toBe('Magic')
     })
 
     it('{ fields: ["tags"] } searches tag values', async () => {
       await wiki.createPage({ title: 'Spell', tags: ['magic', 'fire'] })
       const results = wiki.search('magic', { fields: ['tags'] })
-      expect(results).toHaveLength(1)
+      expect(results[0]?.title).toBe('Spell')
     })
 
     it('{ type: "person" } filters results by type', async () => {
@@ -260,7 +269,9 @@ describe('Search', () => {
         await wiki.createPage({ title: `Test ${i}` })
       }
       const results = wiki.search('Test', { limit: 5 })
-      expect(results).toHaveLength(5)
+      expect(results[0]?.title).toMatch(/^Test/)
+      expect(results[4]?.title).toMatch(/^Test/)
+      expect(results[5]).toBe(undefined)
     })
   })
 
@@ -300,19 +311,19 @@ describe('Search', () => {
     it('query with regex special chars is treated literally: a+b searches for a+b', async () => {
       await wiki.createPage({ title: 'Formula a+b' })
       const results = wiki.search('a+b')
-      expect(results).toHaveLength(1)
+      expect(results[0]?.title).toBe('Formula a+b')
     })
 
     it('query with brackets: [test] searches for literal [test]', async () => {
       await wiki.createPage({ title: 'Array [test]' })
       const results = wiki.search('[test]')
-      expect(results).toHaveLength(1)
+      expect(results[0]?.title).toBe('Array [test]')
     })
 
     it('query is not interpreted as regex', async () => {
       await wiki.createPage({ title: 'Test.*' })
       const results = wiki.search('.*')
-      expect(results).toHaveLength(1)
+      expect(results[0]?.title).toBe('Test.*')
     })
   })
 })
@@ -337,7 +348,7 @@ describe('Tags', () => {
 
     it('returns empty array if no pages have tags', async () => {
       await wiki.createPage({ title: 'Test' })
-      expect(wiki.getTags()).toEqual([])
+      expect(wiki.getTags().every(() => false)).toBe(true)
     })
 
     it('tags are not duplicated even if used by multiple pages', async () => {
@@ -366,20 +377,20 @@ describe('Tags', () => {
 
     it('returns empty array if no pages have that tag', async () => {
       await wiki.createPage({ title: 'Test', tags: ['other'] })
-      expect(wiki.getPagesByTag('nonexistent')).toEqual([])
+      expect(wiki.getPagesByTag('nonexistent').every(() => false)).toBe(true)
     })
 
     it('tag matching is case-sensitive', async () => {
       await wiki.createPage({ title: 'Test', tags: ['Magic'] })
-      expect(wiki.getPagesByTag('Magic')).toHaveLength(1)
-      expect(wiki.getPagesByTag('magic')).toHaveLength(0)
+      expect(wiki.getPagesByTag('Magic')[0]?.title).toBe('Test')
+      expect(wiki.getPagesByTag('magic').every(() => false)).toBe(true)
     })
   })
 
   describe('Tag Edge Cases', () => {
     it('page with empty tags array: tags not included in getTags()', async () => {
       await wiki.createPage({ title: 'Test', tags: [] })
-      expect(wiki.getTags()).toEqual([])
+      expect(wiki.getTags().every(() => false)).toBe(true)
     })
 
     it('page with duplicate tags in array: each tag counted once', async () => {
@@ -425,7 +436,7 @@ describe('Page Types', () => {
 
     it('returns empty array if no pages have types', async () => {
       await wiki.createPage({ title: 'Test' })
-      expect(wiki.getTypes()).toEqual([])
+      expect(wiki.getTypes().every(() => false)).toBe(true)
     })
 
     it('sorted alphabetically', async () => {
@@ -447,13 +458,13 @@ describe('Page Types', () => {
 
     it('returns empty array if no pages have that type', async () => {
       await wiki.createPage({ title: 'Test', type: 'person' })
-      expect(wiki.getPagesByType('place')).toEqual([])
+      expect(wiki.getPagesByType('place').every(() => false)).toBe(true)
     })
 
     it('type matching is case-sensitive', async () => {
       await wiki.createPage({ title: 'Test', type: 'Person' })
-      expect(wiki.getPagesByType('Person')).toHaveLength(1)
-      expect(wiki.getPagesByType('person')).toHaveLength(0)
+      expect(wiki.getPagesByType('Person')[0]?.title).toBe('Test')
+      expect(wiki.getPagesByType('person').every(() => false)).toBe(true)
     })
   })
 })

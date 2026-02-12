@@ -233,6 +233,7 @@ export function createWiki(options?: WikiOptions): Wiki {
         listener(event)
       } catch (error) {
         console.error('Subscriber error:', error)
+        continue
       }
     }
   }

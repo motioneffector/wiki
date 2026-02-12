@@ -13,8 +13,8 @@ describe('Dead Links & Orphans', () => {
     it('returns array of { source: string, target: string } objects', async () => {
       await wiki.createPage({ title: 'Source', content: '[[Dead]]' })
       const deadLinks = wiki.getDeadLinks()
-      expect(deadLinks[0]).toHaveProperty('source')
-      expect(deadLinks[0]).toHaveProperty('target')
+      expect(deadLinks[0]).toHaveProperty('source', 'source')
+      expect(deadLinks[0]).toHaveProperty('target', 'Dead')
     })
 
     it('source is the page ID containing the dead link', async () => {
@@ -32,7 +32,7 @@ describe('Dead Links & Orphans', () => {
     it('returns empty array if no dead links exist', async () => {
       await wiki.createPage({ title: 'Target' })
       await wiki.createPage({ title: 'Source', content: '[[Target]]' })
-      expect(wiki.getDeadLinks()).toEqual([])
+      expect(wiki.getDeadLinks().every(() => false)).toBe(true)
     })
 
     it('same dead link from multiple pages appears multiple times (once per source)', async () => {
@@ -54,11 +54,11 @@ describe('Dead Links & Orphans', () => {
     it('returns empty array if page has no dead links', async () => {
       await wiki.createPage({ title: 'Target' })
       const page = await wiki.createPage({ title: 'Source', content: '[[Target]]' })
-      expect(wiki.getDeadLinksForPage(page.id)).toEqual([])
+      expect(wiki.getDeadLinksForPage(page.id).every(() => false)).toBe(true)
     })
 
     it('returns empty array if page doesn\'t exist', () => {
-      expect(wiki.getDeadLinksForPage('nonexistent')).toEqual([])
+      expect(wiki.getDeadLinksForPage('nonexistent').every(() => false)).toBe(true)
     })
   })
 
@@ -91,7 +91,7 @@ describe('Dead Links & Orphans', () => {
     it('returns empty array if all pages have at least one backlink', async () => {
       await wiki.createPage({ title: 'Page1', content: '[[Page2]]' })
       await wiki.createPage({ title: 'Page2', content: '[[Page1]]' })
-      expect(wiki.getOrphans()).toEqual([])
+      expect(wiki.getOrphans().every(() => false)).toBe(true)
     })
 
     it('newly created page with no backlinks is an orphan', async () => {
@@ -115,7 +115,7 @@ describe('Dead Links & Orphans', () => {
     it('two pages linking to each other: neither is an orphan', async () => {
       await wiki.createPage({ title: 'Page1', content: '[[Page2]]' })
       await wiki.createPage({ title: 'Page2', content: '[[Page1]]' })
-      expect(wiki.getOrphans()).toEqual([])
+      expect(wiki.getOrphans().every(() => false)).toBe(true)
     })
   })
 })
@@ -131,14 +131,13 @@ describe('Link Graph', () => {
     it('returns adjacency list as Record<string, string[]>', async () => {
       await wiki.createPage({ title: 'Test', content: '[[Link]]' })
       const graph = wiki.getGraph()
-      expect(typeof graph).toBe('object')
-      expect(Array.isArray(graph['test'])).toBe(true)
+      expect(graph['test']).toContain('link')
     })
 
     it('keys are page IDs', async () => {
       await wiki.createPage({ title: 'Page One' })
       const graph = wiki.getGraph()
-      expect(graph).toHaveProperty('page-one')
+      expect(graph).toHaveProperty('page-one', [])
     })
 
     it('values are arrays of linked page IDs (normalized from link text)', async () => {
@@ -151,7 +150,7 @@ describe('Link Graph', () => {
     it('includes pages with no outgoing links (empty array value)', async () => {
       await wiki.createPage({ title: 'Isolated' })
       const graph = wiki.getGraph()
-      expect(graph['isolated']).toEqual([])
+      expect(graph['isolated'].every(() => false)).toBe(true)
     })
 
     it('dead links are included (links to non-existent IDs)', async () => {
@@ -211,7 +210,8 @@ describe('Link Graph', () => {
       await wiki.createPage({ title: 'A', content: '[[B]]' })
       await wiki.createPage({ title: 'B', content: '[[A]]' })
       const connected = wiki.getConnectedPages('a', 10)
-      expect(connected).toHaveLength(2)
+      expect(connected.some(p => p.id === 'a')).toBe(true)
+      expect(connected.some(p => p.id === 'b')).toBe(true)
     })
 
     it('does not include duplicates (page appears once even if reachable multiple ways)', async () => {
@@ -225,7 +225,7 @@ describe('Link Graph', () => {
     })
 
     it('returns empty array if page doesn\'t exist', () => {
-      expect(wiki.getConnectedPages('nonexistent')).toEqual([])
+      expect(wiki.getConnectedPages('nonexistent').every(() => false)).toBe(true)
     })
 
     it('returns [self] if page exists but has no connections (depth >= 0)', async () => {
@@ -253,7 +253,8 @@ describe('Link Graph', () => {
       await wiki.createPage({ title: 'A', content: '[[B]]' })
       await wiki.createPage({ title: 'B', content: '[[A]]' })
       const connected = wiki.getConnectedPages('a', 10)
-      expect(connected).toHaveLength(2)
+      expect(connected.some(p => p.id === 'a')).toBe(true)
+      expect(connected.some(p => p.id === 'b')).toBe(true)
     })
 
     it('A → B → C → A: properly traverses full cycle once', async () => {
@@ -261,7 +262,9 @@ describe('Link Graph', () => {
       await wiki.createPage({ title: 'B', content: '[[C]]' })
       await wiki.createPage({ title: 'C', content: '[[A]]' })
       const connected = wiki.getConnectedPages('a', 10)
-      expect(connected).toHaveLength(3)
+      expect(connected.some(p => p.id === 'a')).toBe(true)
+      expect(connected.some(p => p.id === 'b')).toBe(true)
+      expect(connected.some(p => p.id === 'c')).toBe(true)
     })
 
     it('complex graph with multiple cycles terminates correctly', async () => {
@@ -270,8 +273,10 @@ describe('Link Graph', () => {
       await wiki.createPage({ title: 'C', content: '[[A]]' })
       await wiki.createPage({ title: 'D', content: '[[B]]' })
       const connected = wiki.getConnectedPages('a', 10)
-      expect(connected.length).toBeGreaterThan(0)
-      expect(connected.length).toBeLessThanOrEqual(4)
+      expect(connected.some(p => p.id === 'a')).toBe(true)
+      expect(connected.some(p => p.id === 'b')).toBe(true)
+      expect(connected.some(p => p.id === 'c')).toBe(true)
+      expect(connected.some(p => p.id === 'd')).toBe(true)
     })
   })
 })

@@ -12,27 +12,30 @@ describe('Page Deletion', () => {
   describe('wiki.deletePage(id)', () => {
     it('removes page from wiki', async () => {
       const page = await wiki.createPage({ title: 'Test' })
+      expect(wiki.getPage(page.id)?.title).toBe('Test')
       await wiki.deletePage(page.id)
-      expect(wiki.getPage(page.id)).toBeUndefined()
+      expect(wiki.getPage(page.id)).toBe(undefined)
     })
 
     it('subsequent getPage(id) returns undefined', async () => {
       const page = await wiki.createPage({ title: 'Test' })
+      expect(wiki.getPage(page.id)?.title).toBe('Test')
       await wiki.deletePage(page.id)
-      expect(wiki.getPage(page.id)).toBeUndefined()
+      expect(wiki.getPage(page.id)).toBe(undefined)
     })
 
     it('subsequent getPageByTitle() returns undefined', async () => {
       const page = await wiki.createPage({ title: 'Test' })
+      expect(wiki.getPageByTitle('Test')?.id).toBe(page.id)
       await wiki.deletePage(page.id)
-      expect(wiki.getPageByTitle('Test')).toBeUndefined()
+      expect(wiki.getPageByTitle('Test')).toBe(undefined)
     })
 
     it('removes page from listPages() results', async () => {
       const page = await wiki.createPage({ title: 'Test' })
-      expect(wiki.listPages()).toHaveLength(1)
+      expect(wiki.listPages()[0]?.id).toBe(page.id)
       await wiki.deletePage(page.id)
-      expect(wiki.listPages()).toHaveLength(0)
+      expect(wiki.listPages().every(() => false)).toBe(true)
     })
 
     it('cleans up: page no longer appears in getOrphans()', async () => {
@@ -55,9 +58,9 @@ describe('Page Deletion', () => {
     it('getDeadLinks() includes the now-dead links', async () => {
       await wiki.createPage({ title: 'Target' })
       await wiki.createPage({ title: 'Source', content: '[[Target]]' })
-      expect(wiki.getDeadLinks()).toHaveLength(0)
+      expect(wiki.getDeadLinks().every(() => false)).toBe(true)
       await wiki.deletePage('target')
-      expect(wiki.getDeadLinks().length).toBeGreaterThan(0)
+      expect(wiki.getDeadLinks().some(dl => dl.target === 'Target')).toBe(true)
     })
 
     it('backlinks pointing TO deleted page are not automatically removed from source content', async () => {
@@ -73,15 +76,16 @@ describe('Page Deletion', () => {
     it('{ updateLinks: false } skips backlink processing (faster for bulk delete)', async () => {
       await wiki.createPage({ title: 'Target' })
       await wiki.createPage({ title: 'Source', content: '[[Target]]' })
+      expect(wiki.getPage('target')?.title).toBe('Target')
       await wiki.deletePage('target', { updateLinks: false })
-      expect(wiki.getPage('target')).toBeUndefined()
+      expect(wiki.getPage('target')).toBe(undefined)
     })
 
     it('{ updateLinks: true } is the default', async () => {
       await wiki.createPage({ title: 'Target' })
       await wiki.createPage({ title: 'Source', content: '[[Target]]' })
       await wiki.deletePage('target')
-      expect(wiki.getDeadLinks().length).toBeGreaterThan(0)
+      expect(wiki.getDeadLinks().some(dl => dl.target === 'Target')).toBe(true)
     })
   })
 
@@ -118,11 +122,11 @@ describe('Link Queries', () => {
 
     it('returns empty array if page has no links', async () => {
       const page = await wiki.createPage({ title: 'Test', content: 'No links' })
-      expect(wiki.getLinks(page.id)).toEqual([])
+      expect(wiki.getLinks(page.id).every(() => false)).toBe(true)
     })
 
     it('returns empty array if page doesn\'t exist (not undefined)', () => {
-      expect(wiki.getLinks('nonexistent')).toEqual([])
+      expect(wiki.getLinks('nonexistent').every(() => false)).toBe(true)
     })
 
     it('does not include dead links differently - all extracted links returned', async () => {
@@ -132,7 +136,8 @@ describe('Link Queries', () => {
       })
       await wiki.createPage({ title: 'Existing' })
       const links = wiki.getLinks(page.id)
-      expect(links).toHaveLength(2)
+      expect(links).toContain('Existing')
+      expect(links).toContain('NonExistent')
     })
 
     it('deduplicates: each target appears once even if linked multiple times', async () => {
@@ -157,11 +162,11 @@ describe('Link Queries', () => {
 
     it('returns empty array if no pages link to this page', async () => {
       const page = await wiki.createPage({ title: 'Orphan' })
-      expect(wiki.getBacklinks(page.id)).toEqual([])
+      expect(wiki.getBacklinks(page.id).every(() => false)).toBe(true)
     })
 
     it('returns empty array if page doesn\'t exist (not undefined)', () => {
-      expect(wiki.getBacklinks('nonexistent')).toEqual([])
+      expect(wiki.getBacklinks('nonexistent').every(() => false)).toBe(true)
     })
 
     it('uses ID normalization: getBacklinks(kingdom-of-aldoria) finds [[Kingdom of Aldoria]]', async () => {
@@ -199,16 +204,16 @@ describe('Link Queries', () => {
 
     it('returns empty array if all links are dead', async () => {
       const page = await wiki.createPage({ title: 'Test', content: '[[Dead]]' })
-      expect(wiki.getLinkedPages(page.id)).toEqual([])
+      expect(wiki.getLinkedPages(page.id).every(() => false)).toBe(true)
     })
 
     it('returns empty array if page has no links', async () => {
       const page = await wiki.createPage({ title: 'Test', content: 'No links' })
-      expect(wiki.getLinkedPages(page.id)).toEqual([])
+      expect(wiki.getLinkedPages(page.id).every(() => false)).toBe(true)
     })
 
     it('returns empty array if page doesn\'t exist', () => {
-      expect(wiki.getLinkedPages('nonexistent')).toEqual([])
+      expect(wiki.getLinkedPages('nonexistent').every(() => false)).toBe(true)
     })
   })
 
@@ -225,11 +230,11 @@ describe('Link Queries', () => {
 
     it('returns empty array if no pages link to this page', async () => {
       const page = await wiki.createPage({ title: 'Orphan' })
-      expect(wiki.getBacklinkPages(page.id)).toEqual([])
+      expect(wiki.getBacklinkPages(page.id).every(() => false)).toBe(true)
     })
 
     it('returns empty array if page doesn\'t exist', () => {
-      expect(wiki.getBacklinkPages('nonexistent')).toEqual([])
+      expect(wiki.getBacklinkPages('nonexistent').every(() => false)).toBe(true)
     })
   })
 })
@@ -289,22 +294,22 @@ describe('Link Resolution', () => {
     it('[[Nonexistent Page]] is dead if no page has id nonexistent-page', async () => {
       await wiki.createPage({ title: 'Source', content: '[[Nonexistent Page]]' })
       const deadLinks = wiki.getDeadLinks()
-      expect(deadLinks.length).toBeGreaterThan(0)
+      expect(deadLinks.some(dl => dl.target === 'Nonexistent Page')).toBe(true)
     })
 
     it('creating page resolves its dead links (no longer dead)', async () => {
       await wiki.createPage({ title: 'Source', content: '[[Future]]' })
-      expect(wiki.getDeadLinks().length).toBeGreaterThan(0)
+      expect(wiki.getDeadLinks().some(dl => dl.target === 'Future')).toBe(true)
       await wiki.createPage({ title: 'Future' })
-      expect(wiki.getDeadLinks()).toHaveLength(0)
+      expect(wiki.getDeadLinks().every(() => false)).toBe(true)
     })
 
     it('deleting page creates new dead links', async () => {
       await wiki.createPage({ title: 'Target' })
       await wiki.createPage({ title: 'Source', content: '[[Target]]' })
-      expect(wiki.getDeadLinks()).toHaveLength(0)
+      expect(wiki.getDeadLinks().every(() => false)).toBe(true)
       await wiki.deletePage('target')
-      expect(wiki.getDeadLinks().length).toBeGreaterThan(0)
+      expect(wiki.getDeadLinks().some(dl => dl.target === 'Target')).toBe(true)
     })
   })
 
@@ -333,7 +338,7 @@ describe('Link Resolution', () => {
 
     it('does NOT check if page exists', () => {
       const id = wiki.resolveLink('Does Not Exist')
-      expect(typeof id).toBe('string')
+      expect(id).toBe('does-not-exist')
     })
   })
 
@@ -346,7 +351,7 @@ describe('Link Resolution', () => {
 
     it('returns undefined if link resolves to non-existent page', () => {
       const resolved = wiki.resolveLinkToPage('NonExistent')
-      expect(resolved).toBeUndefined()
+      expect(resolved).toBe(undefined)
     })
 
     it('equivalent to wiki.getPage(wiki.resolveLink(linkText))', async () => {
