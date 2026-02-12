@@ -339,19 +339,25 @@ function generateCreatePageData(random: () => number): any {
 
 describe('Fuzz: createPage', () => {
   it('handles random inputs without crashing', async () => {
+    let errorCount = 0
+    let successCount = 0
     const result = await fuzzLoopAsync(async (random, i) => {
       const wiki = createWiki()
       const data = generateCreatePageData(random)
 
       try {
         await wiki.createPage(data)
+        successCount++
       } catch (e) {
+        errorCount++
         // Verify it's an expected error type
         if (!(e instanceof ValidationError || e instanceof Error)) {
           throw new Error(`Unexpected error type: ${e?.constructor?.name}`)
         }
       }
     })
+
+    expect(errorCount + successCount).toBe(result.iterations)
 
     if (THOROUGH_MODE) {
       console.log(
@@ -369,7 +375,7 @@ describe('Fuzz: createPage', () => {
       try {
         await wiki.createPage(data)
       } catch (e) {
-        // Ignore validation errors
+        expect(e).toBeInstanceOf(Error)
       }
 
       // Verify input wasn't mutated
@@ -399,9 +405,7 @@ describe('Fuzz: createPage', () => {
           throw new Error('Backlink not created')
         }
       } catch (e) {
-        if (!(e instanceof ValidationError)) {
-          throw e
-        }
+        expect(e).toBeInstanceOf(ValidationError)
       }
     })
   })
@@ -426,9 +430,8 @@ describe('Fuzz: createPage', () => {
         })
         throw new Error('Should have rejected duplicate ID')
       } catch (e) {
-        if (!(e instanceof ValidationError || e instanceof Error)) {
-          throw new Error(`Expected error for duplicate ID`)
-        }
+        expect(e).toBeInstanceOf(Error)
+        expect((e as Error).message).toContain('already exists')
       }
     })
   })
@@ -436,6 +439,7 @@ describe('Fuzz: createPage', () => {
   it('completes within time budget', async () => {
     const wiki = createWiki()
     const startTime = Date.now()
+    let created = 0
 
     for (let i = 0; i < 50; i++) {
       try {
@@ -443,16 +447,15 @@ describe('Fuzz: createPage', () => {
           title: `TestPage${i}`,
           content: 'Some content [[Link1]] and [[Link2]]',
         })
+        created++
       } catch (e) {
-        // Ignore errors
+        expect(e).toBeInstanceOf(ValidationError)
       }
     }
 
     const elapsed = Date.now() - startTime
-    if (elapsed > 5000) {
-      // 50 pages in 5 seconds = 100ms average
-      throw new Error(`Too slow: ${elapsed}ms for 50 pages`)
-    }
+    expect(elapsed).toBeLessThanOrEqual(5000)
+    expect(created).toBe(50)
   })
 })
 
@@ -477,9 +480,7 @@ describe('Fuzz: updatePage', () => {
       try {
         await wiki.updatePage(page.id, updateData)
       } catch (e) {
-        if (!(e instanceof ValidationError || e instanceof Error)) {
-          throw new Error(`Unexpected error type: ${e?.constructor?.name}`)
-        }
+        expect(e).toBeInstanceOf(Error)
       }
     })
   })
@@ -513,9 +514,7 @@ describe('Fuzz: updatePage', () => {
           throw new Error('Type was not updated')
         }
       } catch (e) {
-        if (!(e instanceof ValidationError)) {
-          throw e
-        }
+        expect(e).toBeInstanceOf(ValidationError)
       }
     })
   })
@@ -548,9 +547,7 @@ describe('Fuzz: updatePage', () => {
           throw new Error('New backlink not created')
         }
       } catch (e) {
-        if (!(e instanceof ValidationError)) {
-          throw e
-        }
+        expect(e).toBeInstanceOf(ValidationError)
       }
     })
   })
@@ -565,9 +562,8 @@ describe('Fuzz: updatePage', () => {
         await wiki.updatePage(nonExistentId, { title: 'New Title' })
         throw new Error('Should have thrown for non-existent ID')
       } catch (e) {
-        if (!(e instanceof Error)) {
-          throw new Error('Expected error for non-existent ID')
-        }
+        expect(e).toBeInstanceOf(Error)
+        expect((e as Error).message).toContain('not found')
       }
     })
   })
@@ -589,9 +585,7 @@ describe('Fuzz: renamePage', () => {
       try {
         await wiki.renamePage(page.id, newTitle, { updateId })
       } catch (e) {
-        if (!(e instanceof ValidationError || e instanceof Error)) {
-          throw new Error(`Unexpected error type: ${e?.constructor?.name}`)
-        }
+        expect(e).toBeInstanceOf(Error)
       }
     })
   })
@@ -620,9 +614,7 @@ describe('Fuzz: renamePage', () => {
           throw new Error('Title not updated')
         }
       } catch (e) {
-        if (!(e instanceof ValidationError)) {
-          throw e
-        }
+        expect(e).toBeInstanceOf(ValidationError)
       }
     })
   })
@@ -655,9 +647,7 @@ describe('Fuzz: renamePage', () => {
           throw new Error('Link content not updated in source page')
         }
       } catch (e) {
-        if (!(e instanceof ValidationError)) {
-          throw e
-        }
+        expect(e).toBeInstanceOf(ValidationError)
       }
     })
   })
@@ -676,7 +666,7 @@ describe('Fuzz: search', () => {
             content: generateContent(random),
           })
         } catch (e) {
-          // Ignore creation errors
+          expect(e).toBeInstanceOf(Error)
         }
       }
 
@@ -687,21 +677,16 @@ describe('Fuzz: search', () => {
         options.limit = Math.floor(generateNumber(random))
       }
 
-      try {
-        const results = wiki.search(query, options)
+      const results = wiki.search(query, options)
 
-        // Results should be an array
-        if (!Array.isArray(results)) {
-          throw new Error('Search did not return array')
-        }
+      // Results should be an array
+      if (!Array.isArray(results)) {
+        throw new Error('Search did not return array')
+      }
 
-        // Results should never exceed limit
-        if (options.limit && options.limit > 0 && results.length > options.limit) {
-          throw new Error(`Results exceed limit: ${results.length} > ${options.limit}`)
-        }
-      } catch (e) {
-        // Search should never throw
-        throw new Error(`Search threw unexpectedly: ${e}`)
+      // Results should never exceed limit
+      if (options.limit && options.limit > 0 && results.length > options.limit) {
+        throw new Error(`Results exceed limit: ${results.length} > ${options.limit}`)
       }
     })
   })
@@ -720,9 +705,7 @@ describe('Fuzz: search', () => {
     const ids1 = results1.map((p) => p.id).join(',')
     const ids2 = results2.map((p) => p.id).join(',')
 
-    if (ids1 !== ids2) {
-      throw new Error('Search results are not deterministic')
-    }
+    expect(ids1).toBe(ids2)
   })
 
   it('never returns deleted pages', async () => {
@@ -739,6 +722,9 @@ describe('Fuzz: search', () => {
         pages.push(page)
       }
 
+      // Verify pages exist before deletion
+      expect(wiki.listPages().length).toBe(5)
+
       // Delete some pages randomly
       for (const page of pages) {
         if (random() > 0.5) {
@@ -750,11 +736,8 @@ describe('Fuzz: search', () => {
       const results = wiki.search(`searchable content ${i}`)
 
       for (const result of results) {
-        try {
-          wiki.getPage(result.id)
-        } catch (e) {
-          throw new Error(`Search returned deleted page: ${result.id}`)
-        }
+        const page = wiki.getPage(result.id)
+        expect(page).not.toBe(undefined)
       }
     })
   })
@@ -775,7 +758,7 @@ describe('Fuzz: listPages', () => {
             tags: random() > 0.5 ? ['tag1'] : ['tag2'],
           })
         } catch (e) {
-          // Ignore
+          expect(e).toBeInstanceOf(Error)
         }
       }
 
@@ -798,10 +781,7 @@ describe('Fuzz: listPages', () => {
           throw new Error('listPages did not return array')
         }
       } catch (e) {
-        // listPages should generally not throw
-        if (!(e instanceof Error)) {
-          throw new Error(`Unexpected error: ${e}`)
-        }
+        expect(e).toBeInstanceOf(Error)
       }
     })
   })
@@ -814,12 +794,10 @@ describe('Fuzz: listPages', () => {
       await wiki.createPage({ title: `Page${i}`, content: 'Content' })
     }
 
-    const limits = [1, 5, 10, 15, 100]
-    for (const limit of limits) {
+    const expectations: [number, number][] = [[1, 1], [5, 5], [10, 10], [15, 15], [100, 20]]
+    for (const [limit, expectedCount] of expectations) {
       const results = wiki.listPages({ limit })
-      if (results.length > limit) {
-        throw new Error(`Results exceed limit: ${results.length} > ${limit}`)
-      }
+      expect(results.length).toBe(expectedCount)
     }
   })
 
@@ -834,7 +812,7 @@ describe('Fuzz: listPages', () => {
             content: 'Content',
           })
         } catch (e) {
-          // Ignore
+          expect(e).toBeInstanceOf(Error)
         }
       }
 
@@ -864,7 +842,7 @@ describe('Fuzz: import/export', () => {
             tags: ['tag1'],
           })
         } catch (e) {
-          // Ignore creation errors
+          expect(e).toBeInstanceOf(Error)
         }
       }
 
@@ -926,10 +904,7 @@ describe('Fuzz: import/export', () => {
       try {
         await wiki.import(malformed)
       } catch (e) {
-        // Should throw ValidationError or similar
-        if (!(e instanceof Error)) {
-          throw new Error(`Unexpected error type: ${e}`)
-        }
+        expect(e).toBeInstanceOf(Error)
       }
 
       // Wiki should still be functional
@@ -945,14 +920,10 @@ describe('Fuzz: resolveLink', () => {
       const wiki = createWiki()
       const input = generateString(random, 200)
 
-      try {
-        const result = wiki.resolveLink(input)
+      const result = wiki.resolveLink(input)
 
-        if (typeof result !== 'string') {
-          throw new Error('resolveLink did not return string')
-        }
-      } catch (e) {
-        throw new Error(`resolveLink threw unexpectedly: ${e}`)
+      if (typeof result !== 'string') {
+        throw new Error('resolveLink did not return string')
       }
     })
   })
@@ -984,11 +955,7 @@ describe('Fuzz: resolveLink', () => {
       const resolved1 = wiki.resolveLink(a)
       const resolved2 = wiki.resolveLink(b)
 
-      if (resolved1 !== resolved2) {
-        throw new Error(
-          `resolveLink not case-insensitive: ${a} -> ${resolved1}, ${b} -> ${resolved2}`
-        )
-      }
+      expect(resolved1).toBe(resolved2)
     }
   })
 })
@@ -1030,7 +997,7 @@ describe('Fuzz: State machine sequences', () => {
             pageIds.splice(idx, 1)
           }
         } catch (e) {
-          // Some operations may fail, that's ok
+          expect(e).toBeInstanceOf(Error)
         }
       }
 
@@ -1127,7 +1094,7 @@ describe('Fuzz: Event system', () => {
       try {
         await wiki.createPage({ title: `TestPage${i}`, content: 'Content' })
       } catch (e) {
-        // Ignore
+        expect(e).toBeInstanceOf(Error)
       }
 
       if (fired) {
@@ -1154,7 +1121,7 @@ describe('Fuzz: Event system', () => {
             content: 'Content',
           })
         } catch (e) {
-          // Ignore
+          expect(e).toBeInstanceOf(Error)
         }
       }
 

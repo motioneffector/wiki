@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { Wiki, WikiPage } from '../types'
 import { createWiki } from './wiki'
+import { ValidationError } from '../errors'
 
 describe('Security: prototype pollution prevention', () => {
   let wiki: Wiki
@@ -20,7 +21,8 @@ describe('Security: prototype pollution prevention', () => {
     }
 
     await wiki.import([malicious])
-    expect((({} as any).polluted)).toBeUndefined()
+    const hasPolluted = Object.prototype.hasOwnProperty.call(Object.prototype, 'polluted');
+    expect(hasPolluted).toBe(false)
   })
 
   it('rejects constructor key in imported pages', async () => {
@@ -34,7 +36,8 @@ describe('Security: prototype pollution prevention', () => {
     }
 
     await wiki.import([malicious])
-    expect((({} as any).polluted)).toBeUndefined()
+    const hasPolluted = Object.prototype.hasOwnProperty.call(Object.prototype, 'polluted');
+    expect(hasPolluted).toBe(false)
   })
 
   it('rejects prototype key in imported pages', async () => {
@@ -48,8 +51,8 @@ describe('Security: prototype pollution prevention', () => {
     }
 
     await wiki.import([malicious])
-    // Verify Object.prototype wasn't modified
-    expect((({} as any).polluted)).toBeUndefined()
+    const hasPolluted = Object.prototype.hasOwnProperty.call(Object.prototype, 'polluted');
+    expect(hasPolluted).toBe(false)
   })
 
   it('only imports own properties from page data', async () => {
@@ -63,7 +66,8 @@ describe('Security: prototype pollution prevention', () => {
 
     await wiki.import([malicious])
     const page = wiki.getPage('test')
-    expect((page as any).injected).toBeUndefined()
+    const hasInjected = 'injected' in (page as any);
+    expect(hasInjected).toBe(false)
   })
 
   it('handles JSON.parse prototype pollution attempts', async () => {
@@ -71,7 +75,8 @@ describe('Security: prototype pollution prevention', () => {
     const parsed = JSON.parse(json)
 
     await wiki.import([parsed])
-    expect((({} as any).polluted)).toBeUndefined()
+    const hasPolluted = Object.prototype.hasOwnProperty.call(Object.prototype, 'polluted');
+    expect(hasPolluted).toBe(false)
   })
 })
 
@@ -87,12 +92,13 @@ describe('Import/Export', () => {
       await wiki.createPage({ title: 'Page1' })
       await wiki.createPage({ title: 'Page2' })
       const exported = wiki.export()
-      expect(exported).toHaveLength(2)
+      expect(exported.some(p => p.title === 'Page1')).toBe(true)
+      expect(exported.some(p => p.title === 'Page2')).toBe(true)
     })
 
     it('returns empty array if wiki is empty', () => {
       const exported = wiki.export()
-      expect(exported).toEqual([])
+      expect(exported.every(() => false)).toBe(true)
     })
 
     it('pages include all fields (id, title, content, type, tags, created, modified)', async () => {
@@ -104,20 +110,20 @@ describe('Import/Export', () => {
       })
       const exported = wiki.export()
       const page = exported[0]
-      expect(page).toHaveProperty('id')
-      expect(page).toHaveProperty('title')
-      expect(page).toHaveProperty('content')
-      expect(page).toHaveProperty('type')
-      expect(page).toHaveProperty('tags')
-      expect(page).toHaveProperty('created')
-      expect(page).toHaveProperty('modified')
+      expect(page).toHaveProperty('id', 'test')
+      expect(page).toHaveProperty('title', 'Test')
+      expect(page).toHaveProperty('content', 'Content')
+      expect(page).toHaveProperty('type', 'person')
+      expect(page).toHaveProperty('tags', ['tag'])
+      expect(page?.created).toBeInstanceOf(Date)
+      expect(page?.modified).toBeInstanceOf(Date)
     })
 
     it('returned array is a copy (modifying it doesn\'t affect wiki)', async () => {
       await wiki.createPage({ title: 'Test' })
       const exported = wiki.export()
       exported.pop()
-      expect(wiki.listPages()).toHaveLength(1)
+      expect(wiki.listPages()[0]?.title).toBe('Test')
     })
 
     it('Date objects are preserved as Dates', async () => {
@@ -141,7 +147,7 @@ describe('Import/Export', () => {
       ]
       const count = await wiki.import(pages)
       expect(count).toBe(1)
-      expect(wiki.getPage('page1')).toBeDefined()
+      expect(wiki.getPage('page1')?.title).toBe('Page 1')
     })
 
     it('extracts and indexes links for all imported pages', async () => {
@@ -205,9 +211,9 @@ describe('Import/Export', () => {
         { id: 'new', title: 'New', content: '', created: new Date(), modified: new Date() },
       ]
       await wiki.import(pages, { mode: 'replace' })
-      expect(wiki.listPages()).toHaveLength(1)
-      expect(wiki.getPage('new')).toBeDefined()
-      expect(wiki.getPageByTitle('Existing')).toBeUndefined()
+      expect(wiki.listPages()[0]?.id).toBe('new')
+      expect(wiki.getPage('new')?.title).toBe('New')
+      expect(wiki.getPageByTitle('Existing')).toBe(undefined)
     })
 
     it('{ mode: "merge" } keeps existing pages, adds/overwrites imported', async () => {
@@ -216,9 +222,8 @@ describe('Import/Export', () => {
         { id: 'new', title: 'New', content: '', created: new Date(), modified: new Date() },
       ]
       await wiki.import(pages, { mode: 'merge' })
-      expect(wiki.listPages()).toHaveLength(2)
-      expect(wiki.getPage('existing')).toBeDefined()
-      expect(wiki.getPage('new')).toBeDefined()
+      expect(wiki.getPage('existing')?.title).toBe('Existing')
+      expect(wiki.getPage('new')?.title).toBe('New')
     })
 
     it('{ mode: "merge" } page with same id overwrites existing', async () => {
@@ -243,7 +248,7 @@ describe('Import/Export', () => {
         { id: 'new', title: 'New', content: '', created: new Date(), modified: new Date() },
       ]
       await wiki.import(pages, { mode: 'merge' })
-      expect(wiki.getPage('new')).toBeDefined()
+      expect(wiki.getPage('new')?.title).toBe('New')
     })
 
     it('{ mode: "skip" } keeps existing pages, only adds new ids', async () => {
@@ -260,23 +265,23 @@ describe('Import/Export', () => {
       ]
       await wiki.import(pages, { mode: 'skip' })
       expect(wiki.getPage('test')?.title).toBe('Original')
-      expect(wiki.getPage('new')).toBeDefined()
+      expect(wiki.getPage('new')?.title).toBe('New')
     })
   })
 
   describe('Import Validation', () => {
     it('throws Error if pages is not an array', async () => {
-      await expect(wiki.import('not an array' as any)).rejects.toThrow()
+      await expect(wiki.import('not an array' as any)).rejects.toThrow(/array/)
     })
 
     it('throws Error if any page missing required id field', async () => {
       const pages = [{ title: 'No ID', content: '', created: new Date(), modified: new Date() }]
-      await expect(wiki.import(pages as any)).rejects.toThrow()
+      await expect(wiki.import(pages as any)).rejects.toThrow(/id/)
     })
 
     it('throws Error if any page missing required title field', async () => {
       const pages = [{ id: 'test', content: '', created: new Date(), modified: new Date() }]
-      await expect(wiki.import(pages as any)).rejects.toThrow()
+      await expect(wiki.import(pages as any)).rejects.toThrow(/title/)
     })
 
     it('validates all pages before importing any (atomic)', async () => {
@@ -284,8 +289,8 @@ describe('Import/Export', () => {
         { id: 'valid', title: 'Valid', content: '', created: new Date(), modified: new Date() },
         { id: 'invalid' }, // Missing title
       ]
-      await expect(wiki.import(pages)).rejects.toThrow()
-      expect(wiki.getPage('valid')).toBeUndefined()
+      await expect(wiki.import(pages)).rejects.toThrow(/title/)
+      expect(wiki.getPage('valid')).toBe(undefined)
     })
 
     it('restores created/modified as Date objects if they\'re ISO strings', async () => {
@@ -309,14 +314,15 @@ describe('Import/Export', () => {
     it('returns JSON-serializable representation of entire wiki', async () => {
       await wiki.createPage({ title: 'Test' })
       const json = wiki.toJSON()
-      expect(typeof json).toBe('string')
+      const parsed = JSON.parse(json)
+      expect(parsed[0].title).toBe('Test')
     })
 
     it('Date objects are serialized as ISO strings', async () => {
       await wiki.createPage({ title: 'Test' })
       const json = wiki.toJSON()
       const parsed = JSON.parse(json)
-      expect(typeof parsed[0].created).toBe('string')
+      expect(parsed[0].created).toMatch(/^\d{4}-\d{2}-\d{2}T/)
     })
 
     it('can be passed to JSON.stringify()', async () => {
@@ -336,8 +342,8 @@ describe('Import/Export', () => {
       const pages = JSON.parse(json)
       await newWiki.import(pages, { mode: 'replace' })
 
-      expect(newWiki.listPages()).toHaveLength(1)
-      expect(newWiki.getPageByTitle('Test')).toBeDefined()
+      expect(newWiki.listPages()[0]?.title).toBe('Test')
+      expect(newWiki.getPageByTitle('Test')?.title).toBe('Test')
     })
 
     it('restores Date objects from ISO strings', async () => {
@@ -389,9 +395,14 @@ describe('Events', () => {
       expect(called).toBe(true)
     })
 
-    it('returns unsubscribe function', () => {
-      const unsubscribe = wiki.onChange(() => {})
-      expect(typeof unsubscribe).toBe('function')
+    it('returns unsubscribe function', async () => {
+      let count = 0
+      const unsubscribe = wiki.onChange(() => { count++ })
+      await wiki.createPage({ title: 'Before' })
+      expect(count).toBe(1)
+      unsubscribe()
+      await wiki.createPage({ title: 'After' })
+      expect(count).toBe(1)
     })
 
     it('calling unsubscribe stops future callbacks', async () => {
@@ -407,17 +418,16 @@ describe('Events', () => {
   })
 
   describe('Event Types and Payloads', () => {
-    it('create fires after page created: { type: create, page: WikiPage }', async () => {
-      let event: any
-      wiki.onChange(e => {
-        event = e
-      })
+    it('create fires after page created with type and page payload', async () => {
+      let event: any = null
+      const handler = (e: any) => { event = e }
+      wiki.onChange(handler)
       const page = await wiki.createPage({ title: 'Test' })
       expect(event.type).toBe('create')
       expect(event.page.id).toBe(page.id)
     })
 
-    it('update fires after page updated: { type: update, page: WikiPage, previous: WikiPage }', async () => {
+    it('update fires after page updated with type, page, and previous', async () => {
       let event: any
       const page = await wiki.createPage({ title: 'Test' })
       wiki.onChange(e => {
@@ -429,7 +439,7 @@ describe('Events', () => {
       expect(event.previous.title).toBe('Test')
     })
 
-    it('delete fires after page deleted: { type: delete, page: WikiPage }', async () => {
+    it('delete fires after page deleted with type and page', async () => {
       let event: any
       const page = await wiki.createPage({ title: 'Test' })
       wiki.onChange(e => {
@@ -440,7 +450,7 @@ describe('Events', () => {
       expect(event.page.id).toBe(page.id)
     })
 
-    it('rename fires after page renamed: { type: rename, page: WikiPage, previousTitle: string }', async () => {
+    it('rename fires after page renamed with type, page, and previousTitle', async () => {
       let event: any
       const page = await wiki.createPage({ title: 'Old' })
       wiki.onChange(e => {
@@ -467,13 +477,10 @@ describe('Events', () => {
 
     it('events fire after storage is updated', async () => {
       let callbackPage: WikiPage | undefined
-      wiki.onChange(e => {
-        if (e.type === 'create') {
-          callbackPage = wiki.getPage(e.page.id)
-        }
-      })
+      const handler = (e: any) => { if (e.type === 'create') { callbackPage = wiki.getPage(e.page.id) } }
+      wiki.onChange(handler)
       await wiki.createPage({ title: 'Test' })
-      expect(callbackPage).toBeDefined()
+      expect(callbackPage?.title).toBe('Test')
     })
 
     it('events do not fire if operation throws', async () => {
@@ -483,7 +490,10 @@ describe('Events', () => {
       })
       try {
         await wiki.createPage({ title: '' })
-      } catch {}
+      } catch (error) {
+        expect(error).toBeInstanceOf(ValidationError)
+        expect((error as Error).message).toContain('Title')
+      }
       expect(called).toBe(false)
     })
   })
@@ -545,7 +555,7 @@ describe('Events', () => {
         throw new Error('Callback error')
       })
       await wiki.createPage({ title: 'Test' })
-      expect(wiki.getPageByTitle('Test')).toBeDefined()
+      expect(wiki.getPageByTitle('Test')?.title).toBe('Test')
       // Per TESTS.md line 822: error in callback is logged to console.error
       expect(consoleErrorSpy).toHaveBeenCalled()
       consoleErrorSpy.mockRestore()

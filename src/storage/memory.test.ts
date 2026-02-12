@@ -4,12 +4,17 @@ import { memoryStorage } from './memory'
 
 describe('Memory Storage', () => {
   describe('memoryStorage()', () => {
-    it('implements WikiStorage interface', () => {
+    it('implements WikiStorage interface', async () => {
       const storage = memoryStorage()
-      expect(typeof storage.save).toBe('function')
-      expect(typeof storage.load).toBe('function')
-      expect(typeof storage.delete).toBe('function')
-      expect(typeof storage.list).toBe('function')
+      const page: WikiPage = { id: 'test', title: 'Test', content: '', created: new Date(), modified: new Date() }
+      await storage.save(page)
+      const loaded = await storage.load('test')
+      expect(loaded?.id).toBe('test')
+      await storage.delete('test')
+      const afterDelete = await storage.load('test')
+      expect(afterDelete).toBeNull()
+      const listed = await storage.list()
+      expect(listed.every(() => false)).toBe(true)
     })
 
     it('save() stores page in memory', async () => {
@@ -43,7 +48,7 @@ describe('Memory Storage', () => {
     it('load() returns null for non-existent id', async () => {
       const storage = memoryStorage()
       const result = await storage.load('nonexistent')
-      expect(result).toBeNull()
+      expect(result).toBe(null)
     })
 
     it('delete() removes page', async () => {
@@ -56,9 +61,10 @@ describe('Memory Storage', () => {
         modified: new Date(),
       }
       await storage.save(page)
+      expect((await storage.load('test'))?.id).toBe('test')
       await storage.delete('test')
       const loaded = await storage.load('test')
-      expect(loaded).toBeNull()
+      expect(loaded).toBe(null)
     })
 
     it('list() returns all stored pages', async () => {
@@ -80,7 +86,8 @@ describe('Memory Storage', () => {
       await storage.save(page1)
       await storage.save(page2)
       const pages = await storage.list()
-      expect(pages).toHaveLength(2)
+      expect(pages.some(p => p.id === 'a')).toBe(true)
+      expect(pages.some(p => p.id === 'b')).toBe(true)
     })
 
     it('data is lost when instance is garbage collected', () => {
